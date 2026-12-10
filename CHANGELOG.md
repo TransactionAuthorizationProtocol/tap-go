@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `RejectCodeNoAnswerFromCustomer` (`NOAS`) and `RejectCodeRegulatoryReason`
   (`RR04`), all from the ISO 20022 `ExternalStatusReason1Code` list.
 
+### Changed
+
+- Go 1.26.11, which fixes the standard library vulnerabilities govulncheck
+  reports in `net/http`, `crypto/tls`, `crypto/x509` and `net/textproto`.
+
 ## [0.10.0] - 2026-10-05
 
 ### Added
