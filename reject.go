@@ -38,13 +38,42 @@ const (
 	// customer, such as a beneficiary name that does not match the account
 	// holder.
 	RejectCodeInconsistentWithEndCustomer RejectCode = "BE01"
+	// RejectCodeInvalidDebtorAccountNumber (AC02, "Debtor account number invalid
+	// or missing"): the originator side does not hold the source address the
+	// transfer names.
+	RejectCodeInvalidDebtorAccountNumber RejectCode = "AC02"
+	// RejectCodeClosedAccountNumber (AC04, "Account number specified has been
+	// closed on the bank of account's books"): the address is no longer in use.
+	RejectCodeClosedAccountNumber RejectCode = "AC04"
+	// RejectCodeIncorrectAgent (AGNT, "Agent in the payment workflow is
+	// incorrect"): the rejecting side is not a participant in this transaction.
+	RejectCodeIncorrectAgent RejectCode = "AGNT"
+	// RejectCodeNotAllowedCurrency (AM03, "Specified message amount is in a non
+	// processable currency outside of existing agreement"): the asset is not
+	// accepted.
+	RejectCodeNotAllowedCurrency RejectCode = "AM03"
+	// RejectCodeRequestedByCustomer (CUST, "Cancellation requested by the
+	// debtor"): the originator's customer asked to stop the transfer.
+	RejectCodeRequestedByCustomer RejectCode = "CUST"
+	// RejectCodeNotSpecifiedReasonAgentGenerated (MS03, "Reason has not been
+	// specified by agent"): the rejecting side gives no reason.
+	RejectCodeNotSpecifiedReasonAgentGenerated RejectCode = "MS03"
+	// RejectCodeNoAnswerFromCustomer (NOAS, "No response from beneficiary"): the
+	// counterparty did not answer in time.
+	RejectCodeNoAnswerFromCustomer RejectCode = "NOAS"
+	// RejectCodeRegulatoryReason (RR04, "Regulatory reason"): a regulatory or
+	// compliance reason the rejecting side does not describe further.
+	RejectCodeRegulatoryReason RejectCode = "RR04"
 )
 
 // Known reports whether c is a code this library sends; the empty code (no
 // code) counts as known.
 func (c RejectCode) Known() bool {
 	switch c {
-	case "", RejectCodeInvalidCreditorAccountNumber, RejectCodeInconsistentWithEndCustomer:
+	case "", RejectCodeInvalidCreditorAccountNumber, RejectCodeInconsistentWithEndCustomer,
+		RejectCodeInvalidDebtorAccountNumber, RejectCodeClosedAccountNumber, RejectCodeIncorrectAgent,
+		RejectCodeNotAllowedCurrency, RejectCodeRequestedByCustomer, RejectCodeNotSpecifiedReasonAgentGenerated,
+		RejectCodeNoAnswerFromCustomer, RejectCodeRegulatoryReason:
 		return true
 	}
 	return false
