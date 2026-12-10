@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-10
+
+### Added
+
+- Reject codes for the reasons an institution rejects a transaction:
+  `RejectCodeInvalidDebtorAccountNumber` (`AC02`),
+  `RejectCodeClosedAccountNumber` (`AC04`), `RejectCodeIncorrectAgent` (`AGNT`),
+  `RejectCodeNotAllowedCurrency` (`AM03`), `RejectCodeRequestedByCustomer`
+  (`CUST`), `RejectCodeNotSpecifiedReasonAgentGenerated` (`MS03`),
+  `RejectCodeNoAnswerFromCustomer` (`NOAS`) and `RejectCodeRegulatoryReason`
+  (`RR04`), all from the ISO 20022 `ExternalStatusReason1Code` list.
+
+### Changed
+
+- Go 1.26.11, which fixes the standard library vulnerabilities govulncheck
+  reports in `net/http`, `crypto/tls`, `crypto/x509` and `net/textproto`.
+
 ## [0.10.0] - 2026-10-05
 
 ### Added
