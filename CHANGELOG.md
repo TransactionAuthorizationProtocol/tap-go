@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `RejectBody.AllCodes`: every reason code on a received Reject, from `Codes`
   when the sender filled it and from `Code` otherwise.
 
+### Changed
+
+- Go 1.26.12, which fixes the standard library vulnerabilities govulncheck
+  reports in `net/http`.
+
 ## [0.11.0] - 2026-12-10
 
 ### Added
