@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the TAIP-4 amendment. `NewRejectMessage` sets `Code` to its first entry when
   `Code` is empty, and refuses an unknown or repeated code in `Codes`, or a
   `Code` that is not its first entry.
+- `RejectBody.AllCodes`: every reason code on a received Reject, from `Codes`
+  when the sender filled it and from `Code` otherwise.
 
 ## [0.11.0] - 2026-12-10
 

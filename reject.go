@@ -87,6 +87,18 @@ func (c RejectCode) Known() bool {
 
 func (b *RejectBody) TAPType() string { return TypeReject }
 
+// AllCodes is every reason code on a received Reject: Codes when it has any,
+// otherwise Code alone. Unknown codes are kept for the caller to skip.
+func (b *RejectBody) AllCodes() []RejectCode {
+	switch {
+	case len(b.Codes) > 0:
+		return b.Codes
+	case b.Code != "":
+		return []RejectCode{b.Code}
+	}
+	return nil
+}
+
 // NewRejectMessage creates a new DIDComm message with a Reject body. When body
 // has Codes and no Code, it sets Code to the first entry of Codes.
 func NewRejectMessage(from string, to []string, thid string, body *RejectBody) (*didcomm.Message, error) {

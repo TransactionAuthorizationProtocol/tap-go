@@ -285,3 +285,34 @@ func TestRejectBody_Codes(t *testing.T) {
 		}
 	})
 }
+
+// A receiver reads Codes when the sender sent it, and Code from older senders.
+func TestRejectBody_AllCodes(t *testing.T) {
+	cases := []struct {
+		name string
+		body RejectBody
+		want []RejectCode
+	}{
+		{name: "no_code", body: RejectBody{}},
+		{
+			name: "code_alone",
+			body: RejectBody{Code: RejectCodeInvalidCreditorAccountNumber},
+			want: []RejectCode{RejectCodeInvalidCreditorAccountNumber},
+		},
+		{
+			name: "codes_win_over_code",
+			body: RejectBody{
+				Code:  RejectCodeInconsistentWithEndCustomer,
+				Codes: []RejectCode{RejectCodeInconsistentWithEndCustomer, RejectCodeInvalidCreditorAccountNumber},
+			},
+			want: []RejectCode{RejectCodeInconsistentWithEndCustomer, RejectCodeInvalidCreditorAccountNumber},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.body.AllCodes(); !slices.Equal(got, tc.want) {
+				t.Errorf("AllCodes: got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
