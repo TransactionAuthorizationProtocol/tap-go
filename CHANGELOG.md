@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `RejectBody.Codes`: every reason code on a Reject, most important first, per
+  the TAIP-4 amendment. `NewRejectMessage` sets `Code` to its first entry when
+  `Code` is empty, and refuses an unknown or repeated code in `Codes`, or a
+  `Code` that is not its first entry.
+
 ## [0.11.0] - 2026-12-10
 
 ### Added

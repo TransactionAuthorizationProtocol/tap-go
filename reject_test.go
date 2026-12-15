@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -191,6 +192,96 @@ func TestRejectCode_SendStrictReadLenient(t *testing.T) {
 		}
 		if got := parsed.(*RejectBody).Code; got != "AC04" {
 			t.Errorf("Code: got %q, want AC04", got)
+		}
+	})
+}
+
+// Codes carries every reason; Code stays the first of them so a receiver that
+// reads only Code is not broken.
+func TestRejectBody_Codes(t *testing.T) {
+	cases := []struct {
+		name     string
+		body     RejectBody
+		wantCode RejectCode
+		wantErr  bool
+	}{
+		{
+			name:     "code_is_set_from_codes",
+			body:     RejectBody{Codes: []RejectCode{RejectCodeInconsistentWithEndCustomer, RejectCodeNotAllowedCurrency}},
+			wantCode: RejectCodeInconsistentWithEndCustomer,
+		},
+		{
+			name: "code_matching_first_of_codes_is_sent",
+			body: RejectBody{
+				Code:  RejectCodeNotAllowedCurrency,
+				Codes: []RejectCode{RejectCodeNotAllowedCurrency, RejectCodeRegulatoryReason},
+			},
+			wantCode: RejectCodeNotAllowedCurrency,
+		},
+		{
+			name: "code_not_first_of_codes_is_refused",
+			body: RejectBody{
+				Code:  RejectCodeRegulatoryReason,
+				Codes: []RejectCode{RejectCodeNotAllowedCurrency, RejectCodeRegulatoryReason},
+			},
+			wantErr: true,
+		},
+		{
+			name:    "unknown_code_in_codes_is_refused",
+			body:    RejectBody{Codes: []RejectCode{RejectCodeNotAllowedCurrency, "AC99"}},
+			wantErr: true,
+		},
+		{
+			name:    "empty_code_in_codes_is_refused",
+			body:    RejectBody{Codes: []RejectCode{RejectCodeNotAllowedCurrency, ""}},
+			wantErr: true,
+		},
+		{
+			name:    "repeated_code_in_codes_is_refused",
+			body:    RejectBody{Codes: []RejectCode{RejectCodeRegulatoryReason, RejectCodeRegulatoryReason}},
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := tc.body
+			msg, err := NewRejectMessage("from", []string{"to"}, "thid", &body)
+			if tc.wantErr {
+				if !errors.Is(err, ErrInvalidBody) {
+					t.Fatalf("want ErrInvalidBody, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			parsed, err := ParseBody(msg)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			rb := parsed.(*RejectBody)
+			if rb.Code != tc.wantCode {
+				t.Errorf("Code: got %q, want %q", rb.Code, tc.wantCode)
+			}
+			if !slices.Equal(rb.Codes, tc.body.Codes) {
+				t.Errorf("Codes: got %v, want %v", rb.Codes, tc.body.Codes)
+			}
+		})
+	}
+
+	t.Run("unknown_codes_are_kept_on_read", func(t *testing.T) {
+		msg := &didcomm.Message{
+			Type: TypeReject,
+			Body: json.RawMessage(`{"@context":"https://tap.rsvp/schema/1.0",` +
+				`"@type":"https://tap.rsvp/schema/1.0#Reject","code":"BE01","codes":["BE01","ZZ99"]}`),
+		}
+		parsed, err := ParseBody(msg)
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		want := []RejectCode{RejectCodeInconsistentWithEndCustomer, "ZZ99"}
+		if got := parsed.(*RejectBody).Codes; !slices.Equal(got, want) {
+			t.Errorf("Codes: got %v, want %v", got, want)
 		}
 	})
 }
