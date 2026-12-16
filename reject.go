@@ -60,9 +60,10 @@ const (
 	// RejectCodeNotSpecifiedReasonAgentGenerated (MS03, "Reason has not been
 	// specified by agent"): the rejecting side gives no reason.
 	RejectCodeNotSpecifiedReasonAgentGenerated RejectCode = "MS03"
-	// RejectCodeNoAnswerFromCustomer (NOAS, "No response from beneficiary"): the
-	// counterparty did not answer in time.
-	RejectCodeNoAnswerFromCustomer RejectCode = "NOAS"
+	// RejectCodeTimeoutInstructedAgent (AB06, "Transaction stopped due to timeout
+	// at the Instructed Agent"): another agent did not answer the rejecting side
+	// in time.
+	RejectCodeTimeoutInstructedAgent RejectCode = "AB06"
 	// RejectCodeRegulatoryReason (RR04, "Regulatory reason"): a regulatory or
 	// compliance reason the rejecting side does not describe further.
 	RejectCodeRegulatoryReason RejectCode = "RR04"
@@ -74,7 +75,7 @@ func (c RejectCode) Known() bool {
 	case RejectCodeInvalidCreditorAccountNumber, RejectCodeInconsistentWithEndCustomer,
 		RejectCodeInvalidDebtorAccountNumber, RejectCodeClosedAccountNumber, RejectCodeIncorrectAgent,
 		RejectCodeNotAllowedCurrency, RejectCodeRequestedByCustomer, RejectCodeNotSpecifiedReasonAgentGenerated,
-		RejectCodeNoAnswerFromCustomer, RejectCodeRegulatoryReason:
+		RejectCodeTimeoutInstructedAgent, RejectCodeRegulatoryReason:
 		return true
 	}
 	return false

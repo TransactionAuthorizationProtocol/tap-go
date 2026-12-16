@@ -167,7 +167,7 @@ func TestRejectCode_SendStrictReadLenient(t *testing.T) {
 		{name: "currency_code_is_sent", code: RejectCodeNotAllowedCurrency},
 		{name: "customer_request_code_is_sent", code: RejectCodeRequestedByCustomer},
 		{name: "unspecified_code_is_sent", code: RejectCodeNotSpecifiedReasonAgentGenerated},
-		{name: "no_answer_code_is_sent", code: RejectCodeNoAnswerFromCustomer},
+		{name: "agent_timeout_code_is_sent", code: RejectCodeTimeoutInstructedAgent},
 		{name: "regulatory_code_is_sent", code: RejectCodeRegulatoryReason},
 		{name: "unknown_code_is_refused", code: "AC99", wantErr: true},
 		{name: "lowercase_known_code_is_refused", code: "ac03", wantErr: true},
