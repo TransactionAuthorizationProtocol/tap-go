@@ -2,6 +2,7 @@ package tap
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -83,18 +84,22 @@ func (b *RejectBody) TAPType() string { return TypeReject }
 
 // UnmarshalJSON reads a Reject from a sender on an earlier TAIP-4, which sent
 // one reason code in "code" and no "codes", as a Reject with that one code.
+// TAIP-4 makes a body with both invalid.
 func (b *RejectBody) UnmarshalJSON(data []byte) error {
 	type plain RejectBody
 	var wire struct {
 		plain
-		Code RejectCode `json:"code"`
+		Code *RejectCode `json:"code"`
 	}
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
 	}
+	if wire.Code != nil && wire.Codes != nil {
+		return errors.New("reject has both code and codes")
+	}
 	*b = RejectBody(wire.plain)
-	if len(b.Codes) == 0 && wire.Code != "" {
-		b.Codes = []RejectCode{wire.Code}
+	if wire.Code != nil && *wire.Code != "" {
+		b.Codes = []RejectCode{*wire.Code}
 	}
 	return nil
 }

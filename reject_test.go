@@ -223,19 +223,17 @@ func TestRejectBody_CodesRefused(t *testing.T) {
 }
 
 // A sender on an earlier TAIP-4 sent one code in "code"; it reads as a Reject
-// with that one code. "codes" wins when a body has both.
+// with that one code. A body with both is invalid.
 func TestRejectBody_ReadsEarlierCode(t *testing.T) {
 	cases := []struct {
-		name string
-		body string
-		want []RejectCode
+		name    string
+		body    string
+		want    []RejectCode
+		wantErr bool
 	}{
 		{name: "code_alone", body: `"code":"AC03"`, want: []RejectCode{RejectCodeInvalidCreditorAccountNumber}},
-		{
-			name: "codes_win_over_code",
-			body: `"code":"BE01","codes":["BE01","AC03"]`,
-			want: []RejectCode{RejectCodeInconsistentWithEndCustomer, RejectCodeInvalidCreditorAccountNumber},
-		},
+		{name: "codes_alone", body: `"codes":["AC03"]`, want: []RejectCode{RejectCodeInvalidCreditorAccountNumber}},
+		{name: "code_and_codes", body: `"code":"BE01","codes":["BE01","AC03"]`, wantErr: true},
 		{name: "neither", body: `"reason":"r"`},
 	}
 	for _, tc := range cases {
@@ -246,6 +244,12 @@ func TestRejectBody_ReadsEarlierCode(t *testing.T) {
 					`"@type":"https://tap.rsvp/schema/1.0#Reject",` + tc.body + `}`),
 			}
 			parsed, err := ParseBody(msg)
+			if tc.wantErr {
+				if !errors.Is(err, ErrInvalidBody) {
+					t.Fatalf("want ErrInvalidBody, got %v", err)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}

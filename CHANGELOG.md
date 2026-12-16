@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `slices.Contains(body.Codes, c)`.
 - Parsing a Reject from a sender on the earlier TAIP-4, which has only `code`,
   gives `Codes` with that one code, so a mixed-version network keeps its codes.
+  A Reject with both `code` and `codes` is refused, as TAIP-4 requires.
 - Go 1.26.12, which fixes the standard library vulnerabilities govulncheck
   reports in `net/http`.
 
