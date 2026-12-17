@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,21 +96,26 @@ func TestRejectBody_ParseBody(t *testing.T) {
 	}
 }
 
-// Code carries the ISO 20022 status reason next to the free-text reason, and is
-// left out entirely when unset so a Reject without one reads exactly as before.
-func TestRejectBody_Code(t *testing.T) {
+// Codes carry the ISO 20022 status reasons next to the free-text reason, and
+// are left out entirely when unset so a Reject without one reads as before.
+func TestRejectBody_CodesOnTheWire(t *testing.T) {
 	cases := []struct {
 		name     string
 		body     RejectBody
 		wantJSON string
 	}{
 		{
-			name:     "code_round_trips",
-			body:     RejectBody{Reason: "Blockchain address is not ours", Code: RejectCodeInvalidCreditorAccountNumber},
-			wantJSON: `"code":"AC03"`,
+			name:     "one_code_round_trips",
+			body:     RejectBody{Reason: "Blockchain address is not ours", Codes: []RejectCode{RejectCodeInvalidCreditorAccountNumber}},
+			wantJSON: `"codes":["AC03"]`,
 		},
 		{
-			name: "empty_code_is_omitted",
+			name:     "several_codes_round_trip_in_order",
+			body:     RejectBody{Codes: []RejectCode{RejectCodeInconsistentWithEndCustomer, RejectCodeNotAllowedCurrency}},
+			wantJSON: `"codes":["BE01","AM03"]`,
+		},
+		{
+			name: "no_codes_are_omitted",
 			body: RejectBody{Reason: "Compliance check failed"},
 		},
 	}
@@ -120,8 +126,11 @@ func TestRejectBody_Code(t *testing.T) {
 				t.Fatalf("create: %v", err)
 			}
 			raw := string(msg.Body)
-			if tc.wantJSON == "" && strings.Contains(raw, `"code"`) {
-				t.Fatalf("empty code must be omitted, got %s", raw)
+			if strings.Contains(raw, `"code"`) {
+				t.Fatalf("code is no longer sent, got %s", raw)
+			}
+			if tc.wantJSON == "" && strings.Contains(raw, `"codes"`) {
+				t.Fatalf("empty codes must be omitted, got %s", raw)
 			}
 			if tc.wantJSON != "" && !strings.Contains(raw, tc.wantJSON) {
 				t.Fatalf("body %s does not contain %s", raw, tc.wantJSON)
@@ -134,8 +143,8 @@ func TestRejectBody_Code(t *testing.T) {
 			if !ok {
 				t.Fatalf("expected *RejectBody, got %T", parsed)
 			}
-			if rb.Code != tc.body.Code {
-				t.Errorf("Code: got %q, want %q", rb.Code, tc.body.Code)
+			if !slices.Equal(rb.Codes, tc.body.Codes) {
+				t.Errorf("Codes: got %v, want %v", rb.Codes, tc.body.Codes)
 			}
 		})
 	}
@@ -158,15 +167,14 @@ func TestRejectCode_SendStrictReadLenient(t *testing.T) {
 		{name: "currency_code_is_sent", code: RejectCodeNotAllowedCurrency},
 		{name: "customer_request_code_is_sent", code: RejectCodeRequestedByCustomer},
 		{name: "unspecified_code_is_sent", code: RejectCodeNotSpecifiedReasonAgentGenerated},
-		{name: "no_answer_code_is_sent", code: RejectCodeNoAnswerFromCustomer},
+		{name: "agent_timeout_code_is_sent", code: RejectCodeTimeoutInstructedAgent},
 		{name: "regulatory_code_is_sent", code: RejectCodeRegulatoryReason},
-		{name: "no_code_is_sent", code: ""},
 		{name: "unknown_code_is_refused", code: "AC99", wantErr: true},
 		{name: "lowercase_known_code_is_refused", code: "ac03", wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := NewRejectMessage("from", []string{"to"}, "thid", &RejectBody{Reason: "r", Code: tc.code})
+			_, err := NewRejectMessage("from", []string{"to"}, "thid", &RejectBody{Reason: "r", Codes: []RejectCode{tc.code}})
 			if tc.wantErr {
 				if !errors.Is(err, ErrInvalidBody) {
 					t.Fatalf("want ErrInvalidBody, got %v", err)
@@ -183,14 +191,71 @@ func TestRejectCode_SendStrictReadLenient(t *testing.T) {
 		msg := &didcomm.Message{
 			Type: TypeReject,
 			Body: json.RawMessage(`{"@context":"https://tap.rsvp/schema/1.0",` +
-				`"@type":"https://tap.rsvp/schema/1.0#Reject","reason":"r","code":"AC04"}`),
+				`"@type":"https://tap.rsvp/schema/1.0#Reject","reason":"r","codes":["ZZ99"]}`),
 		}
 		parsed, err := ParseBody(msg)
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
-		if got := parsed.(*RejectBody).Code; got != "AC04" {
-			t.Errorf("Code: got %q, want AC04", got)
+		if got := parsed.(*RejectBody).Codes; !slices.Equal(got, []RejectCode{"ZZ99"}) {
+			t.Errorf("Codes: got %v, want [ZZ99]", got)
 		}
 	})
+}
+
+// A repeated code is refused; an empty one is not a code.
+func TestRejectBody_CodesRefused(t *testing.T) {
+	cases := []struct {
+		name  string
+		codes []RejectCode
+	}{
+		{name: "repeated_code", codes: []RejectCode{RejectCodeRegulatoryReason, RejectCodeRegulatoryReason}},
+		{name: "empty_code", codes: []RejectCode{RejectCodeNotAllowedCurrency, ""}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := NewRejectMessage("from", []string{"to"}, "thid", &RejectBody{Codes: tc.codes})
+			if !errors.Is(err, ErrInvalidBody) {
+				t.Fatalf("want ErrInvalidBody, got %v", err)
+			}
+		})
+	}
+}
+
+// A sender on an earlier TAIP-4 sent one code in "code"; it reads as a Reject
+// with that one code. A body with both is invalid.
+func TestRejectBody_ReadsEarlierCode(t *testing.T) {
+	cases := []struct {
+		name    string
+		body    string
+		want    []RejectCode
+		wantErr bool
+	}{
+		{name: "code_alone", body: `"code":"AC03"`, want: []RejectCode{RejectCodeInvalidCreditorAccountNumber}},
+		{name: "codes_alone", body: `"codes":["AC03"]`, want: []RejectCode{RejectCodeInvalidCreditorAccountNumber}},
+		{name: "code_and_codes", body: `"code":"BE01","codes":["BE01","AC03"]`, wantErr: true},
+		{name: "neither", body: `"reason":"r"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			msg := &didcomm.Message{
+				Type: TypeReject,
+				Body: json.RawMessage(`{"@context":"https://tap.rsvp/schema/1.0",` +
+					`"@type":"https://tap.rsvp/schema/1.0#Reject",` + tc.body + `}`),
+			}
+			parsed, err := ParseBody(msg)
+			if tc.wantErr {
+				if !errors.Is(err, ErrInvalidBody) {
+					t.Fatalf("want ErrInvalidBody, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if got := parsed.(*RejectBody).Codes; !slices.Equal(got, tc.want) {
+				t.Errorf("Codes: got %v, want %v", got, tc.want)
+			}
+		})
+	}
 }

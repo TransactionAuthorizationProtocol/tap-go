@@ -2,7 +2,9 @@ package tap
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	didcomm "github.com/notabene-id/go-didcomm"
@@ -10,17 +12,17 @@ import (
 
 // RejectBody represents the body of a TAP Reject message (TAIP-4).
 //
-// Reason is free text for people. Code is a machine-readable reason drawn from
-// the ISO 20022 ExternalStatusReason1Code list — the codes TAIP-19 maps a Reject
-// onto (pacs.002 RJCT) — so a receiver can act on why without parsing Reason.
-// Both are optional. NewRejectMessage sends only the codes defined below;
-// ParseBody keeps any code, so a receiver ignores one it does not know rather
-// than dropping the message.
+// Reason is free text for people. Codes are machine-readable reasons, most
+// important first, drawn from the ISO 20022 ExternalStatusReason1Code list —
+// the codes TAIP-19 maps a Reject onto (pacs.002 RJCT) — so a receiver can act
+// on why without parsing Reason. Both are optional. NewRejectMessage sends only
+// the codes defined below; ParseBody keeps any code, so a receiver ignores one
+// it does not know rather than dropping the message.
 type RejectBody struct {
-	Context string     `json:"@context"`
-	Type    string     `json:"@type"`
-	Reason  string     `json:"reason,omitempty"`
-	Code    RejectCode `json:"code,omitempty"`
+	Context string       `json:"@context"`
+	Type    string       `json:"@type"`
+	Reason  string       `json:"reason,omitempty"`
+	Codes   []RejectCode `json:"codes,omitempty"`
 }
 
 // RejectCode is an ISO 20022 ExternalStatusReason1Code value on a Reject.
@@ -58,22 +60,22 @@ const (
 	// RejectCodeNotSpecifiedReasonAgentGenerated (MS03, "Reason has not been
 	// specified by agent"): the rejecting side gives no reason.
 	RejectCodeNotSpecifiedReasonAgentGenerated RejectCode = "MS03"
-	// RejectCodeNoAnswerFromCustomer (NOAS, "No response from beneficiary"): the
-	// counterparty did not answer in time.
-	RejectCodeNoAnswerFromCustomer RejectCode = "NOAS"
+	// RejectCodeTimeoutInstructedAgent (AB06, "Transaction stopped due to timeout
+	// at the Instructed Agent"): another agent did not answer the rejecting side
+	// in time.
+	RejectCodeTimeoutInstructedAgent RejectCode = "AB06"
 	// RejectCodeRegulatoryReason (RR04, "Regulatory reason"): a regulatory or
 	// compliance reason the rejecting side does not describe further.
 	RejectCodeRegulatoryReason RejectCode = "RR04"
 )
 
-// Known reports whether c is a code this library sends; the empty code (no
-// code) counts as known.
+// Known reports whether c is a code this library sends.
 func (c RejectCode) Known() bool {
 	switch c {
-	case "", RejectCodeInvalidCreditorAccountNumber, RejectCodeInconsistentWithEndCustomer,
+	case RejectCodeInvalidCreditorAccountNumber, RejectCodeInconsistentWithEndCustomer,
 		RejectCodeInvalidDebtorAccountNumber, RejectCodeClosedAccountNumber, RejectCodeIncorrectAgent,
 		RejectCodeNotAllowedCurrency, RejectCodeRequestedByCustomer, RejectCodeNotSpecifiedReasonAgentGenerated,
-		RejectCodeNoAnswerFromCustomer, RejectCodeRegulatoryReason:
+		RejectCodeTimeoutInstructedAgent, RejectCodeRegulatoryReason:
 		return true
 	}
 	return false
@@ -81,10 +83,32 @@ func (c RejectCode) Known() bool {
 
 func (b *RejectBody) TAPType() string { return TypeReject }
 
+// UnmarshalJSON reads a Reject from a sender on an earlier TAIP-4, which sent
+// one reason code in "code" and no "codes", as a Reject with that one code.
+// TAIP-4 makes a body with both invalid.
+func (b *RejectBody) UnmarshalJSON(data []byte) error {
+	type plain RejectBody
+	var wire struct {
+		plain
+		Code *RejectCode `json:"code"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	if wire.Code != nil && wire.Codes != nil {
+		return errors.New("reject has both code and codes")
+	}
+	*b = RejectBody(wire.plain)
+	if wire.Code != nil && *wire.Code != "" {
+		b.Codes = []RejectCode{*wire.Code}
+	}
+	return nil
+}
+
 // NewRejectMessage creates a new DIDComm message with a Reject body.
 func NewRejectMessage(from string, to []string, thid string, body *RejectBody) (*didcomm.Message, error) {
-	if !body.Code.Known() {
-		return nil, fmt.Errorf("%w: unknown reject code %q", ErrInvalidBody, body.Code)
+	if err := body.checkCodes(); err != nil {
+		return nil, err
 	}
 	body.Context = TAPContext
 	body.Type = TypeReject
@@ -102,4 +126,16 @@ func NewRejectMessage(from string, to []string, thid string, body *RejectBody) (
 		Thid: thid,
 		Body: rawBody,
 	}, nil
+}
+
+func (b *RejectBody) checkCodes() error {
+	for i, c := range b.Codes {
+		if !c.Known() {
+			return fmt.Errorf("%w: unknown reject code %q", ErrInvalidBody, c)
+		}
+		if slices.Contains(b.Codes[:i], c) {
+			return fmt.Errorf("%w: reject code %q twice", ErrInvalidBody, c)
+		}
+	}
+	return nil
 }

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `RejectBody.Code` is replaced by `RejectBody.Codes`, every reason code on a
+  Reject, most important first, per the TAIP-4 amendment. A Reject no longer
+  sends `code`. `NewRejectMessage` refuses an unknown, empty or repeated code.
+  Migrate `Code: c` to `Codes: []RejectCode{c}`, and `body.Code == c` to
+  `slices.Contains(body.Codes, c)`.
+- **Breaking:** `RejectCodeNoAnswerFromCustomer` (`NOAS`) is replaced by
+  `RejectCodeTimeoutInstructedAgent` (`AB06`): the code is for an agent that did
+  not answer in time, and `NOAS` says a customer did not.
+- Parsing a Reject from a sender on the earlier TAIP-4, which has only `code`,
+  gives `Codes` with that one code, so a mixed-version network keeps its codes.
+  A Reject with both `code` and `codes` is refused, as TAIP-4 requires.
+- Go 1.26.12, which fixes the standard library vulnerabilities govulncheck
+  reports in `net/http`.
+
 ## [0.11.0] - 2026-12-10
 
 ### Added
